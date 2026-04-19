@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<title>Sweet Crush</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; touch-action: manipulation; }
+  body {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    font-family: 'Arial', sans-serif;
+    color: white;
+    text-align: center;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 10px 10px 5px;
+    background: rgba(0,0,0,0.25);
+  }
+  .lang-selector {
+    margin-bottom: 8px;
+  }
+  .lang-selector button {
+    padding: 6px 12px;
+    margin: 3px;
+    font-size: 16px;
+    background: rgba(255,255,255,0.2);
+    border: none;
+    border-radius: 20px;
+    color: white;
+    cursor: pointer;
+  }
+  .lang-selector button.active {
+    background: #ff4757;
+    font-weight: bold;
+  }
+  h1 { 
+    font-size: 32px; 
+    margin: 5px 0; 
+    text-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    letter-spacing: 1px;
+  }
+  .stats {
+    display: flex; justify-content: center; gap: 25px; font-size: 18px; margin: 8px 0;
+  }
+  canvas {
+    border: 12px solid #fff;
+    border-radius: 20px;
+    box-shadow: 0 15px 40px rgba(0,0,0,0.4);
+    background: #1a0033;
+    margin: 10px auto;
+    max-width: 95%;
+  }
+  .controls button {
+    padding: 12px 28px;
+    font-size: 18px;
+    margin: 8px;
+    border: none;
+    border-radius: 50px;
+    background: #ff4757;
+    color: white;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="lang-selector" id="langSelector"></div>
+    <h1 id="title">🍭 Sweet Crush</h1>
+    <div class="stats">
+      <div><span id="levelLabel">Nivel</span>: <b id="level">1</b></div>
+      <div><span id="scoreLabel">Scor</span>: <b id="score">0</b></div>
+      <div><span id="movesLabel">Mutări</span>: <b id="moves">25</b></div>
+    </div>
+  </header>
+
+  <canvas id="game" width="400" height="400"></canvas>
+
+  <div class="controls">
+    <button onclick="restartGame()" id="restartBtn">🔄 Restart</button>
+    <button onclick="giveHint()" id="hintBtn">💡 Hint</button>
+  </div>
+
+<script>
+// ==================== TRANSLATIONS ====================
+const translations = {
+  ro: {
+    title: "🍭 Sweet Crush",
+    level: "Nivel",
+    score: "Scor",
+    moves: "Mutări",
+    restart: "🔄 Restart",
+    hint: "💡 Hint",
+    gameOver: "Game Over! Ai ajuns la nivelul {level} cu scorul {score}",
+    levelComplete: "🎉 Nivel {level} completat!",
+    hintText: "💡 Caută combinații de 3+ identice sau încearcă să faci 4/5 pentru power-up!"
+  },
+  en: {
+    title: "🍭 Sweet Crush",
+    level: "Level",
+    score: "Score",
+    moves: "Moves",
+    restart: "🔄 Restart",
+    hint: "💡 Hint",
+    gameOver: "Game Over! You reached level {level} with score {score}",
+    levelComplete: "🎉 Level {level} completed!",
+    hintText: "💡 Look for 3+ matches or try to make 4/5 for power-ups!"
+  },
+  es: {
+    title: "🍭 Sweet Crush",
+    level: "Nivel",
+    score: "Puntos",
+    moves: "Movimientos",
+    restart: "🔄 Reiniciar",
+    hint: "💡 Pista",
+    gameOver: "¡Game Over! Llegaste al nivel {level} con {score} puntos",
+    levelComplete: "🎉 ¡Nivel {level} completado!",
+    hintText: "💡 Busca combinaciones de 3+ o haz 4/5 para power-ups"
+  },
+  fr: {
+    title: "🍭 Sweet Crush",
+    level: "Niveau",
+    score: "Score",
+    moves: "Coups",
+    restart: "🔄 Redémarrer",
+    hint: "💡 Indice",
+    gameOver: "Game Over ! Vous avez atteint le niveau {level} avec {score} points",
+    levelComplete: "🎉 Niveau {level} terminé !",
+    hintText: "💡 Cherchez des combinaisons de 3+ ou faites 4/5 pour des power-ups"
+  },
+  de: {
+    title: "🍭 Sweet Crush",
+    level: "Level",
+    score: "Punkte",
+    moves: "Züge",
+    restart: "🔄 Neustart",
+    hint: "💡 Hinweis",
+    gameOver: "Game Over! Du hast Level {level} mit {score} Punkten erreicht",
+    levelComplete: "🎉 Level {level} abgeschlossen!",
+    hintText: "💡 Suche nach 3+ gleichen oder mache 4/5 für Power-ups"
+  }
+};
+
+let currentLang = 'ro';
+
+// ==================== GAME VARIABLES ====================
+const ROWS = 8;
+const COLS = 8;
+const SIZE = 50;
+const TYPES = ['🍎','🍊','🍇','🍒','🍋','🫐','🍉'];
+
+let board = [];
+let score = 0;
+let moves = 25;
+let level = 1;
+let targetScore = 800;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = COLS * SIZE;
+canvas.height = ROWS * SIZE;
+
+// ==================== LANGUAGE FUNCTIONS ====================
+function setLanguage(lang) {
+  currentLang = lang;
+  document.getElementById('title').textContent = translations[lang].title;
+  document.getElementById('levelLabel').textContent = translations[lang].level;
+  document.getElementById('scoreLabel').textContent = translations[lang].score;
+  document.getElementById('movesLabel').textContent = translations[lang].moves;
+  document.getElementById('restartBtn').textContent = translations[lang].restart;
+  document.getElementById('hintBtn').textContent = translations[lang].hint;
+
+  document.querySelectorAll('.lang-selector button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.lang === lang);
+  });
+}
+
+function createLanguageSelector() {
+  const container = document.getElementById('langSelector');
+  container.innerHTML = '';
+  Object.keys(translations).forEach(lang => {
+    const btn = document.createElement('button');
+    btn.textContent = lang.toUpperCase();
+    btn.dataset.lang = lang;
+    btn.onclick = () => setLanguage(lang);
+    if (lang === currentLang) btn.classList.add('active');
+    container.appendChild(btn);
+  });
+}
+
+// ==================== GAME FUNCTIONS ====================
+function initBoard() {
+  board = [];
+  for (let r = 0; r < ROWS; r++) {
+    board[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      board[r][c] = { type: TYPES[Math.floor(Math.random() * TYPES.length)], r, c };
+    }
+  }
+  removeInitialMatches();
+}
+
+function removeInitialMatches() {
+  let hasMatch = true;
+  while (hasMatch) {
+    hasMatch = false;
+    const matches = findMatches();
+    if (matches.length > 0) {
+      matches.forEach(m => board[m.r][m.c].type = TYPES[Math.floor(Math.random() * TYPES.length)]);
+      hasMatch = true;
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const candy = board[r][c];
+      if (!candy?.type) continue;
+      ctx.font = '42px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 8;
+      ctx.fillText(candy.type, c * SIZE + SIZE/2, r * SIZE + SIZE/2 + 4);
+    }
+  }
+}
+
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: Math.floor((clientX - rect.left) / SIZE),
+    y: Math.floor((clientY - rect.top) / SIZE)
+  };
+}
+
+let dragStart = null;
+
+function startMove(e) {
+  if (moves <= 0) return;
+  const pos = getPos(e);
+  dragStart = pos;
+}
+
+function endMove(e) {
+  if (!dragStart) return;
+  const pos = getPos(e);
+  const dx = pos.x - dragStart.x;
+  const dy = pos.y - dragStart.y;
+  
+  if (Math.abs(dx) + Math.abs(dy) === 1) {
+    swap(dragStart.x, dragStart.y, pos.x, pos.y);
+    moves--;
+    document.getElementById('moves').textContent = moves;
+    setTimeout(processMatches, 150);
+  }
+  dragStart = null;
+}
+
+function swap(x1, y1, x2, y2) {
+  if (x2 < 0 || x2 >= COLS || y2 < 0 || y2 >= ROWS) return;
+  const temp = board[y1][x1];
+  board[y1][x1] = board[y2][x2];
+  board[y2][x2] = temp;
+}
+
+function findMatches() {
+  let matches = [];
+  // Orizontal
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS - 2; c++) {
+      if (board[r][c].type && 
+          board[r][c].type === board[r][c+1].type && 
+          board[r][c].type === board[r][c+2].type) {
+        matches.push({r,c}, {r,c:c+1}, {r,c:c+2});
+      }
+    }
+  }
+  // Vertical
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS - 2; r++) {
+      if (board[r][c].type && 
+          board[r][c].type === board[r+1][c].type && 
+          board[r][c].type === board[r+2][c].type) {
+        matches.push({r,c}, {r:r+1,c}, {r:r+2,c});
+      }
+    }
+  }
+  return [...new Set(matches.map(m => `${m.r},${m.c}`))].map(s => {
+    const [r,c] = s.split(',').map(Number);
+    return {r, c};
+  });
+}
+
+function processMatches() {
+  const matches = findMatches();
+  if (matches.length === 0) {
+    if (moves <= 0) gameOver();
+    return;
+  }
+
+  const points = matches.length * 12;
+  score += points;
+  document.getElementById('score').textContent = score;
+
+  matches.forEach(m => board[m.r][m.c].type = null);
+
+  setTimeout(() => {
+    applyGravity();
+    refillBoard();
+    setTimeout(processMatches, 300);
+  }, 200);
+
+  if (score >= targetScore) levelUp();
+}
+
+function applyGravity() {
+  for (let c = 0; c < COLS; c++) {
+    let empty = ROWS - 1;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (board[r][c].type !== null) {
+        if (r !== empty) board[empty][c] = board[r][c];
+        empty--;
+      }
+    }
+  }
+}
+
+function refillBoard() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (!board[r][c].type) {
+        board[r][c] = { type: TYPES[Math.floor(Math.random()*TYPES.length)], r, c };
+      }
+    }
+  }
+}
+
+function levelUp() {
+  level++;
+  targetScore += 600;
+  moves += 8;
+  document.getElementById('level').textContent = level;
+  document.getElementById('moves').textContent = moves;
+  alert(translations[currentLang].levelComplete.replace('{level}', level));
+}
+
+function gameOver() {
+  alert(translations[currentLang].gameOver.replace('{level}', level).replace('{score}', score));
+}
+
+function giveHint() {
+  alert(translations[currentLang].hintText);
+}
+
+function restartGame() {
+  score = 0; moves = 25; level = 1; targetScore = 800;
+  document.getElementById('score').textContent = score;
+  document.getElementById('moves').textContent = moves;
+  document.getElementById('level').textContent = level;
+  initBoard();
+  draw();
+}
+
+// ==================== START ====================
+canvas.addEventListener('mousedown', startMove);
+canvas.addEventListener('touchstart', startMove);
+canvas.addEventListener('mouseup', endMove);
+canvas.addEventListener('touchend', endMove);
+
+createLanguageSelector();
+setLanguage('ro');
+initBoard();
+draw();
+</script>
+</body>
+</html>
